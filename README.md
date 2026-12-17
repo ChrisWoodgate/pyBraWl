@@ -1,104 +1,137 @@
 # pyBraWl
 
-Wang-Landau sampling of lattice alloys whose internal energy is a Bragg-Williams (pair
-interaction) Hamiltonian, written in Python with numba kernels. pyBraWl is a successor to
-[BraWl](https://github.com/ChrisWoodgate/BraWl), the Fortran package for lattice-based
-simulations of alloys with a Bragg-Williams Hamiltonian.
+[![Tests](https://github.com/HubertJN/pyBraWl/actions/workflows/tests.yml/badge.svg)](https://github.com/HubertJN/pyBraWl/actions/workflows/tests.yml)
+[![License: LGPL v3+](https://img.shields.io/badge/License-LGPLv3+-yellow.svg)](https://www.gnu.org/licenses/lgpl-3.0)
+
+`pyBraWl` — a Python package for Wang-Landau sampling of lattice alloys with a Bragg-Williams pair interaction Hamiltonian. It also implements Metropolis Monte Carlo and simulated annealing, which prepare configurations and find the energy range for Wang-Landau sampling. `pyBraWl` is a successor to the Fortran package [BraWl](https://github.com/ChrisWoodgate/BraWl).
 
 > **Version 0.1.** The interface may still change between versions.
 
+## Background
+
+The Bragg-Williams Hamiltonian is an on-lattice, Ising-like Hamiltonian describing the internal energy of a general substitutional alloy. The configuration of the alloy is specified by the *site occupation numbers*, $\{\xi_{i\alpha}\}$, where $\xi_{i\alpha}=1$ if site $i$ is occupied by an atom of species $\alpha$, and $\xi_{i\alpha}=0$ otherwise. Each lattice site has one (and only one) atom sitting on it, expressed as
+
+$$\sum_\alpha \xi_{i\alpha}=1$$
+
+for all lattice sites $i$. The overall concentration of a chemical species, $c_\alpha$, is given by
+
+$$c_\alpha = \frac{1}{N} \sum_i \xi_{i\alpha},$$
+
+where $N$ is the total number of lattice sites. Interactions are assumed to be isotropic, homogeneous, and zero beyond a finite number of coordination shells. The Hamiltonian is then
+
+$$H(\{\xi_{i\alpha}\}) = \frac{1}{2}\sum_{i} \sum_{n} \sum_{j \in n(i)} \sum_{\alpha \alpha'} V_{\alpha \alpha'}^{(n)} \xi_{i \alpha} \xi_{j \alpha'},$$
+
+where $n(i)$ denotes the set of lattice sites which are $n$ th nearest-neighbours to site $i$, $V_{\alpha \alpha'}^{(n)}$ is the *effective pair interaction* between species $\alpha$ and $\alpha'$ on coordination shell $n$, and the factor of $\frac{1}{2}$ accounts for double-counting. In `pyBraWl`, $V$ is given in meV per bond.
+
 ## Features
 
-- Simple cubic, bcc and fcc lattices (and a square lattice in 2D), with any number of
-  neighbour shells, and alloys of any number of species defined in TOML files.
-- Atom swaps (any pair, or nearest neighbours) at fixed composition, or spin flips.
-- Metropolis trajectories and simulated annealing, to prepare configurations and find the
-  energy range.
-- Wang-Landau estimation of the density of states g(E) with the 1/t schedule, serial or
-  with several walkers sharing one estimate in parallel threads.
-- Transition-matrix estimation of g(E) from the counts of moves proposed between energy
-  bins, fed back into Wang-Landau.
-- A flat-histogram sampler with g(E) fixed, giving thermodynamics at any temperature by
-  reweighting (energy, specific heat, any observable), and keeping configurations per
-  energy bin to pick a set spread evenly over the energy range.
-- Warren-Cowley short-range order parameters as an observable.
+- Simple cubic, bcc and fcc lattices with any number of coordination shells, and a nearest-neighbour square lattice in 2D.
+- Alloys with any number of species, defined in TOML files.
+- Atom swaps (any pair, or nearest neighbours) at fixed composition, or single-site species changes (flips).
+- Sampling algorithms:
+  - **Metropolis Monte Carlo** and **simulated annealing**.
+  - **Wang-Landau sampling** of the density of states, $g(E)$, with the $1/t$ schedule. Several walkers can share one estimate in parallel threads, and the counts of moves proposed between energy bins (the transition matrix) are used to refine it.
+  - **Flat-histogram sampling** with $g(E)$ fixed, which gives the energy, specific heat or any other observable at any temperature in the sampled range by reweighting.
+- Warren-Cowley short-range order parameters.
+- Runs saved to a single HDF5 file, and configurations exported as extended XYZ.
 
-## Install
+## Dependencies
 
-pyBraWl needs Python 3.11 or later.
+`pyBraWl` requires Python 3.11 or later. The following packages are installed automatically by `pip`:
+- `numpy`
+- `numba`
+- `pandas`
+- `tqdm`
+- `h5py`
+- `matplotlib`
 
+There are two optional sets of dependencies:
+- `notebooks`: what the tutorial notebook needs to run in Jupyter.
+- `dev`: `pytest` and `ruff`, for testing and linting.
+
+## Installation
+
+It is recommended to install `pyBraWl` within a virtual environment:
 ```bash
 git clone https://github.com/HubertJN/pyBraWl.git
 cd pyBraWl
 python3 -m venv .venv
 source .venv/bin/activate
+pip install -e .
+```
+To include the optional dependencies, replace the last command with
+```bash
 pip install -e ".[notebooks,dev]"
+```
+
+## Running the code
+
+Installing the package provides three commands, available whenever the virtual environment is active. Run from the `tutorial` directory, this example simulates the AlTiCrMo high-entropy alloy:
+```bash
+cd tutorial
+pybrawl-run runs/example_alticrmo.toml --n-proc 8
+pybrawl-plot runs/alticrmo_run.h5 --shells 1 2
+pybrawl-configs runs/alticrmo_run.h5 --lattice-constant 3.1
+```
+
+- `pybrawl-run` anneals the alloy, estimates the density of states by Wang-Landau sampling, samples with it fixed, and saves the run to an HDF5 file. `--n-proc` sets the number of Wang-Landau walkers, one core each, and can't exceed the number of cores available. An existing output file is only replaced if `--force` is given.
+- `pybrawl-plot` plots the specific heat and the Warren-Cowley short-range order parameters against temperature, with one figure per coordination shell (SVG and PDF).
+- `pybrawl-configs` writes configurations spread evenly over the energy range to an extended XYZ file, with a CSV table of their energies and most likely temperatures. The lattice constant is in ångström.
+
+Use the `--help` option of each command to list its options.
+
+### Input files
+
+A simulation is defined by two TOML files:
+- A **run file**, containing the system size, random seed, output file and the settings of each stage, _e.g._ [`tutorial/runs/example_alticrmo.toml`](tutorial/runs/example_alticrmo.toml). It is the argument to `pybrawl-run`.
+- An **alloy file**, containing the elements, composition, lattice and pair interactions, _e.g._ [`tutorial/alloys/example_alticrmo.toml`](tutorial/alloys/example_alticrmo.toml). The run file gives the path to it.
+
+Both formats are described in full in the [tutorial](tutorial/README.md).
+
+## Using the library
+
+The commands cover 3D lattices with swaps of any pair of atoms. Everything else is available from Python: see [`tutorial/example_cuzn.py`](tutorial/example_cuzn.py) for a short, commented example.
+
+## Examples
+
+The `tutorial` directory contains:
+- [`README.md`](tutorial/README.md): a full run from the command line, with every setting explained.
+- [`example_alticrmo.ipynb`](tutorial/example_alticrmo.ipynb): the same run from a notebook, with the results analysed in Python.
+- [`example_cuzn.py`](tutorial/example_cuzn.py): a short example of using the library from Python, calculating the specific heat of CuZn.
+- `alloys/`: example alloy files. As well as AlTiCrMo and CuZn, there are 2D and 3D Ising models.
+- `runs/`: the example run file.
+
+## Tests
+
+The `tests` directory contains tests which verify the code's core functionality, including checks of the sampling algorithms against exact enumeration of small systems. With the `dev` dependencies installed, run them from the main directory using
+```bash
 pytest
 ```
+The slower tests are skipped by default, and can be run using `pytest -m slow`. All of the tests are run automatically using GitHub Actions. You can find full details in `.github/workflows/`.
 
-`notebooks` adds what the tutorial notebook needs (Jupyter), and `dev` adds
-pytest and ruff.
+## Citations
 
-## Quick start
+There is not yet an article on `pyBraWl` itself. If you use it in your research, please cite this repository and the article on its predecessor, `BraWl`:
+* H. J. Naguszewski, L. B. Partay, D. Quigley, C. D. Woodgate, [Journal of Open Source Software **10**, 8346 (2025).](https://doi.org/10.21105/joss.08346)
 
-```python
-import numpy as np
+The methods implemented are described in:
+* Wang-Landau sampling: F. Wang, D. P. Landau, [Physical Review Letters **86**, 2050 (2001).](https://doi.org/10.1103/PhysRevLett.86.2050)
+* The $1/t$ schedule: R. E. Belardinelli, V. D. Pereyra, [Journal of Chemical Physics **127**, 184105 (2007).](https://doi.org/10.1063/1.2803061)
+* Density of states from the transition matrix: M. K. Fenwick, [Journal of Chemical Physics **125**, 144905 (2006).](https://doi.org/10.1063/1.2358345)
+* Short-range order parameters: J. M. Cowley, [Physical Review **77**, 669 (1950).](https://doi.org/10.1103/PhysRev.77.669)
 
-from pybrawl import alloy, analysis, callers, hamiltonian, lattice, model, units
+## Authors
 
-# Equiatomic CuZn on a 4 x 4 x 4 bcc supercell (128 atoms), atoms swapping places.
-spec = alloy.load_alloy("tutorial/alloys/example_cuzn.toml")
-shells = lattice.shell_neighbours_3d((4, 4, 4), n_shells=spec.n_shells, name=spec.lattice)
-mdl = model.Model("swap", model.any_pair, spec.pair_matrices(), shells)
-rng = np.random.default_rng(0)
-species = spec.initial_species(mdl.n_sites, rng)
-energy = hamiltonian.total_energy(species, shells.table, shells.shell_of_column, mdl.V)
+- Hubert J. Naguszewski ([@HubertJN](https://github.com/HubertJN), University of Warwick)
 
-# Anneal from 3000 K to 100 K to find the energy range.
-betas = [units.beta_from_kelvin(T) for T in np.geomspace(3000, 100, 20)]
-anneal = callers.annealing(species, energy, rng, mdl, betas, n_burn=200, n_samples=200)
-n_bins = 100
-e_min, e_max = anneal["energy"].min(), anneal["energy"].max()
-bin_width = (e_max - e_min) / (n_bins - 1)
-energy = hamiltonian.total_energy(species, shells.table, shells.shell_of_column, mdl.V)
+## Contributing
 
-# Density of states with 4 parallel walkers, then flat-histogram samples with ln g fixed,
-# keeping 2 configurations per energy bin.
-ln_g, _, _, walkers = callers.wang_landau(
-    [(species, energy)] * 4, rng, mdl, e_min, bin_width, n_bins, log_f_fin=1e-4
-)
-start, start_energy = walkers[0]
-samples, configs, config_energy = callers.wang_landau_sampler(
-    start, start_energy, rng, mdl, e_min, bin_width, n_bins, ln_g=ln_g, n_samples=20_000,
-    configs_per_bin=2
-)
+Contributions are welcome via pull requests. Please check that `pytest` and `ruff check .` both pass, and write docstrings in NumPy style.
 
-# Specific heat at 1000 K, reweighting the samples to the Boltzmann distribution.
-beta = units.beta_from_kelvin(1000)
-log_w = -beta * samples["energy"] + samples["ln_g"]
-w = np.exp(log_w - log_w.max())
-mean = np.average(samples["energy"], weights=w)
-c = beta**2 * np.average((samples["energy"] - mean) ** 2, weights=w) / mdl.n_sites
-print(f"C / (N k_B) at 1000 K: {c:.2f}")
+## License
 
-# 50 configurations spread evenly over the energy range.
-idx = analysis.spread_over_energy(config_energy, 50)
-chosen = configs.reshape(-1, mdl.n_sites)[idx]
-```
+This software is released under the GNU Lesser General Public License, version 3 or later. See the files `COPYING.LESSER` and `COPYING` for details.
 
-`tutorial/example_alticrmo.ipynb` goes through a full run on the four-component
-AlTiCrMo alloy: annealing, density of states, flat-histogram sampling, specific heat and
-short-range order against temperature, and a set of configurations saved for DFT.
+## Questions and feedback
 
-## Layout
-
-- `src/pybrawl/` - the library; `src/pybrawl/__init__.py` lists its modules
-- `tutorial/` - the tutorial: `alloys/` (example alloy definitions, TOML), `runs/` (run
-  files for `pybrawl-run`) and `example_alticrmo.ipynb` (an example run)
-- `tests/` - pytest tests, checking the samplers against exact enumeration of small
-  systems
-
-## Licence
-
-pyBraWl is free software under the GNU Lesser General Public License, version 3 or later:
-see `COPYING.LESSER` and `COPYING`.
+Please [open an issue](https://github.com/HubertJN/pyBraWl/issues) if you have any questions, comments, or feedback.
