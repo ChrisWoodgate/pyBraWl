@@ -1,140 +1,123 @@
 # pyBraWl tutorial
 
-A full run from the command line, on the equiatomic AlTiCrMo high-entropy alloy (bcc, pair
-interactions over six shells). It orders on cooling in two steps, near 1600 K and 400 K.
+This tutorial presents a full simulation from the command line, using the equiatomic high-entropy bcc alloy AlTiCrMo as an example. The pair interactions for this alloy extend up to six shells. It orders on cooling in two steps, the first near 1600 K and the second near 400 K. These temperatures are qualitative rather than quantitative descriptions of the ordering of AlTiCrMo, and should be treated with appropriate caution.
 
-- `alloys/`: example alloy definitions (TOML)
-- `runs/`: run files for `pybrawl-run`
-- `example_alticrmo.ipynb`: the same run from a notebook, with the results read back in Python
+The `tutorial` directory contains:
+- [`example_alticrmo.ipynb`](example_alticrmo.ipynb): the same simulation from a notebook, with the results analysed in Python.
+- [`example_cuzn.py`](example_cuzn.py): a short example of using the library from Python, calculating the specific heat of CuZn.
+- `alloys/`: example alloy files.
+- `runs/`: the example run file.
 
-Install pyBraWl first (see the main README). That installs the commands `pybrawl-run`,
-`pybrawl-plot` and `pybrawl-configs` in the virtual environment, so activate it before
-running them. Every command below is run from this folder.
+Before starting, install `pyBraWl` by following the instructions in the [main README](../README.md#installation). This provides the commands `pybrawl-run`, `pybrawl-plot` and `pybrawl-configs`, which are available whenever the virtual environment is active. All of the commands below should be run from the `tutorial` directory.
 
-## 1. Run
+## 1. Running the simulation
 
+The simulation is run using the command
 ```bash
 pybrawl-run runs/example_alticrmo.toml --n-proc 8
 ```
+which takes under a minute on 8 cores. It performs the following steps, in order:
 
-This takes under a minute on 8 cores. It runs these steps in order:
+1. **Simulated annealing** of a random configuration from `T_max` down to `T_min`. The lowest energy found, and the spread of energies at `T_max`, set the energy range for Wang-Landau sampling.
+2. **Wang-Landau sampling** of the density of states, $g(E)$, over that range. The `--n-proc` walkers share one estimate, with each running on its own core.
+3. **Flat-histogram sampling** with $g(E)$ fixed. The energy and the Warren-Cowley short-range order parameters are recorded at every sample, and a few configurations are kept in each energy bin.
+4. **Saving** the whole run to a single HDF5 file, `runs/alticrmo_run.h5`, as specified by `output` in the run file.
 
-1. **Anneal** a random configuration from `T_max` down to `T_min`. The lowest energy seen,
-   and the spread of energies at `T_max`, set the energy range for Wang-Landau.
-2. **Wang-Landau** estimates the density of states g(E) over that range. `--n-proc` walkers
-   share one estimate, each on its own core.
-3. **Flat-histogram sampling** with g(E) fixed records the energy and the Warren-Cowley
-   short-range order at every sample, and keeps a few configurations per energy bin.
-4. **Save** the whole run to one HDF5 file, `runs/alticrmo_run.h5` (the run file's
-   `output`).
+As it runs, the command prints the details of the lattice, the energy range and bins, the number of bins visited by Wang-Landau sampling, the total number of sweeps, and a summary of the saved file.
 
-The command prints as it goes: the lattice, the energy range and bins, how many bins
-Wang-Landau visited, the sweeps in all, and finally a summary of the saved file.
+The command has two options:
+- `--n-proc N` sets the number of Wang-Landau walkers, one core each (default 1). This can't exceed the number of cores available. The result depends on the number of walkers as well as the run file, so both must be the same to reproduce a run.
+- `--force` replaces the output file if it already exists. Without it, the command stops before simulating, so existing results are never overwritten by accident.
 
-- `--n-proc N` is the number of Wang-Landau walkers, one core each (default 1). It can't be
-  more than the cores available. The result depends on it, and on the seed in the run file,
-  but on nothing else. To reproduce a run, use the same run file and the same `--n-proc`.
-- The command never overwrites an existing output file: it stops before simulating. Add
-  `--force` to replace it.
-- `pybrawl-run -h` lists the options.
+## 2. Plotting the results
 
-## 2. Plot
-
+The specific heat and short-range order are plotted using the command
 ```bash
 pybrawl-plot runs/alticrmo_run.h5 --shells 1 2
 ```
+This reweights the samples to the Boltzmann distribution at each temperature. For each coordination shell given by `--shells` (1 = nearest neighbours), it plots the specific heat per atom, $C_V$, with the short-range order parameters, $\alpha$, of every pair of elements on a second axis. All of the figures share the same $\alpha$ axis. The parameters are zero for a random alloy, negative for pairs found more often than at random, and positive for pairs found less often.
 
-This reweights the samples to the Boltzmann distribution at each temperature. For every shell
-in `--shells` (1 = nearest neighbours), it plots the specific heat C_V per atom with the
-short-range order parameters α of every pair of elements on a second axis. All the figures
-share the same α axis. They are written to `runs/alticrmo_run_figures/asro_shell<n>.svg` and
-`.pdf`. The command also prints the temperatures of the C_V peaks:
-
+The figures are written to `runs/alticrmo_run_figures/` as `asro_shell<n>.svg` and `asro_shell<n>.pdf`. The command also prints the temperatures of the peaks in the specific heat:
 ```
 C_V peaks at T = 336 K, 839 K, 1589 K
 ```
 
-α is 0 for a random alloy, negative for pairs found more often than at random, and positive
-for pairs found less often. Options, with their defaults:
+The available options are:
 
-| option | meaning | default |
+| Option | Meaning | Default |
 |---|---|---|
-| `--shells N ...` | shells to plot, one figure each | `1` |
-| `--out DIR` | folder for the figures | `<database name>_figures` beside the database |
-| `--t-min K`, `--t-max K` | temperature range, kelvin | the run's `T_min`, `T_max` |
-| `--n-temperatures N` | temperatures on the grid | `300` |
-| `--latex` | render the text with LaTeX (needs a LaTeX installation) | off |
-| `--figsize W H` | figure size, inches | `8 5` |
-| `--fontsize N` | base font size, points | `15` |
+| `--shells N ...` | Coordination shells to plot, one figure each | `1` |
+| `--out DIR` | Directory for the figures | `<database name>_figures` beside the database |
+| `--t-min K`, `--t-max K` | Temperature range, in kelvin | `T_min` and `T_max` of the run |
+| `--n-temperatures N` | Number of temperatures | `300` |
+| `--latex` | Render the text using LaTeX (requires a LaTeX installation) | Off |
+| `--figsize W H` | Figure size, in inches | `8 5` |
+| `--fontsize N` | Base font size, in points | `15` |
 
-## 3. Configurations
+## 3. Exporting configurations
 
+Configurations are exported for use with other packages using the command
 ```bash
 pybrawl-configs runs/alticrmo_run.h5 --lattice-constant 3.1
 ```
+From the configurations kept in each energy bin, this selects 50 spread evenly over the energy range. They are written to a single extended XYZ file, `runs/alticrmo_run_configs.xyz`, with one frame per configuration sorted by energy. The file can be viewed using, _e.g._, OVITO or ASE.
 
-The sampler keeps a few configurations in every energy bin. This command picks 50 of them,
-spread evenly over the energy range, and writes them as frames of one extended XYZ file,
-sorted by energy: `runs/alticrmo_run_configs.xyz`. OVITO and ASE read it as a sequence to
-step through, and VESTA opens one frame. Positions and the box are in ångström, scaled by
-`--lattice-constant`, the cubic lattice constant. The database stores them in lattice
-constants, and an alloy file gives no lattice constant, so the option is required. 3.1 Å
-here is an estimate for bcc AlTiCrMo.
+Positions and the simulation box are in ångström, and are scaled by the cubic lattice constant, `--lattice-constant`. This option is required, as the lattice constant is not specified in the alloy file. The value of 3.1 Å used here is an estimate for bcc AlTiCrMo.
 
-It also writes a table, `runs/alticrmo_run_configs.csv`, and prints it, with one row per
-frame:
-
+The command also prints a table with one row per configuration, and writes it to `runs/alticrmo_run_configs.csv`. Two of its rows are:
 ```
  frame  bin  energy_meV  energy_per_atom_meV  T_most_likely_K
      1    8   -12352.65               -96.51           246.80
     30  154    -5326.85               -41.62          1601.03
 ```
 
-`T_most_likely_K` is the temperature at which that configuration's energy E is most likely.
-That is the T maximising P(E | T) = g(E) exp(-E / k_B T) / Z(T), which is where the mean
-energy at T equals E, so "this structure has energy E and is most typical of T". Near a
-specific-heat peak, the mean energy changes quickly with T, so a wide band of energies has
-nearly the same most likely temperature. The column is empty (NaN in the XYZ file) for
-energies whose most likely temperature is outside `T_min` to `T_max`. The run doesn't
-support reweighting beyond that range. The energy, its value per atom, the bin and the most
-likely temperature are also in each frame's comment line.
+The final column, `T_most_likely_K`, is the temperature at which the energy of the configuration, $E$, is most likely. This is the temperature, $T$, which maximises
 
-| option | meaning | default |
+$$P(E \mid T) = \frac{g(E)\,e^{-E/k_B T}}{Z(T)},$$
+
+where $Z(T)$ is the partition function, and is the temperature at which the mean energy is equal to $E$. Near a peak in the specific heat the mean energy changes rapidly with temperature, so configurations with a wide range of energies have similar most likely temperatures. If the most likely temperature is outside the range `T_min` to `T_max`, where the run does not support reweighting, the value is left empty in the table and is NaN in the XYZ file.
+
+The values in the table are also included in the comment line of each frame of the XYZ file.
+
+The available options are:
+
+| Option | Meaning | Default |
 |---|---|---|
-| `--lattice-constant A` | cubic lattice constant, ångström | required |
-| `--n N` | configurations to write, spread over energy | `50` |
-| `--out FILE` | the XYZ file; the table goes beside it with `.csv` | `<database name>_configs.xyz` beside the database |
-| `--t-min K`, `--t-max K` | temperature range for the most likely temperature, kelvin | the run's `T_min`, `T_max` |
-| `--n-temperatures N` | temperatures on the grid | `1000` |
+| `--lattice-constant A` | Cubic lattice constant, in ångström | Required |
+| `--n N` | Number of configurations to write | `50` |
+| `--out FILE` | The XYZ file. The table is written beside it, with the extension `.csv` | `<database name>_configs.xyz` beside the database |
+| `--t-min K`, `--t-max K` | Temperature range for the most likely temperature, in kelvin | `T_min` and `T_max` of the run |
+| `--n-temperatures N` | Number of temperatures | `1000` |
 
-## 4. Your own run
+## 4. Input files
 
-Copy `runs/example_alticrmo.toml`, then change the alloy, the lattice size and the output
-name. Every key is required, and unknown keys are an error, so a typo can't go unnoticed.
-Paths are relative to the run file.
+To run your own simulation, copy `runs/example_alticrmo.toml` and change the alloy, system size and output file.
 
-| table | key | meaning |
+### Run file
+
+The run file contains the settings of each stage of the simulation. Every setting is required, and any unrecognised setting is reported as an error. Paths are relative to the run file.
+
+| Table | Setting | Meaning |
 |---|---|---|
-| `[run]` | `alloy` | the alloy file |
-| | `lengths` | unit cells per side, three whole numbers |
-| | `seed` | seed of the random number generator |
-| | `output` | the HDF5 file to write |
-| `[annealing]` | `T_max`, `T_min` | hottest and coldest temperature, kelvin |
-| | `n_temperatures` | temperatures, geometrically spaced from `T_max` to `T_min` |
-| | `n_burn`, `n_samples` | sweeps per temperature, before and while sampling |
-| `[wang_landau]` | `n_bins` | energy bins, including two spare below the lowest annealing energy |
-| | `setup` | sweeps per walker |
-| | `warm_up` | Metropolis sweeps at `T_max` before Wang-Landau |
-| `[sampler]` | `n_burn` | sweeps before sampling |
-| | `n_samples` | samples, one per sweep |
-| | `configs_per_bin` | configurations kept per energy bin |
+| `[run]` | `alloy` | Path to the alloy file |
+| | `lengths` | Number of unit cells along each side, as three whole numbers |
+| | `seed` | Seed of the random number generator |
+| | `output` | The HDF5 file to write |
+| `[annealing]` | `T_max`, `T_min` | Highest and lowest temperatures, in kelvin |
+| | `n_temperatures` | Number of temperatures, geometrically spaced from `T_max` to `T_min` |
+| | `n_burn`, `n_samples` | Sweeps at each temperature, before and during sampling |
+| `[wang_landau]` | `n_bins` | Number of energy bins, including two spare bins below the lowest annealing energy |
+| | `setup` | Sweeps per walker |
+| | `warm_up` | Metropolis sweeps at `T_max` before Wang-Landau sampling |
+| `[sampler]` | `n_burn` | Sweeps before sampling |
+| | `n_samples` | Number of samples, one per sweep |
+| | `configs_per_bin` | Number of configurations to keep in each energy bin |
 
-A sweep is one proposed move per atom. Atoms swap places, so the composition stays fixed.
+A sweep is one proposed move per atom. Each move swaps a pair of atoms, so the composition is fixed.
 
-An alloy file (see `alloys/`) gives the elements, their composition, the lattice (`cubic`,
-`bcc` or `fcc`), and one symmetric matrix of pair energies V in meV per bond for each
-shell, starting from shell 1:
+### Alloy file
 
+The alloy file contains the elements, their composition, the lattice (`cubic`, `bcc` or `fcc`) and the pair interactions. For each coordination shell, starting from the nearest neighbours, the interactions are given as a symmetric matrix, $V$, in meV per bond. For example:
 ```toml
 [alloy]
 name        = "Copper Zinc"
@@ -151,17 +134,17 @@ V = [[ 25.1, -25.1],
      [-25.1,  25.1]]
 ```
 
-## 5. Reading a run in Python
+Further examples can be found in the `alloys` directory.
 
+## 5. Reading the results in Python
+
+The results of a run can be read in Python using
 ```python
 from pybrawl import database
 
 run = database.load_wang_landau(path="runs/alticrmo_run.h5")
 print(database.describe(path="runs/alticrmo_run.h5"))
 ```
+Here, `run` is a dictionary containing everything in the HDF5 file: the density of states as $\ln g(E)$, every sample, the configurations kept in each energy bin, the settings and the alloy. The samples are in `run["samples"]`, and are also available as plain arrays in `run["sample_arrays"]`. Energies are totals over all atoms, in meV.
 
-`run` holds everything saved: ln g on the energy bins, every sample (`run["samples"]`, also
-as plain arrays in `run["sample_arrays"]`), the configurations kept per bin, the settings,
-and the alloy. Energies are totals over all atoms in meV, not per atom. `example_alticrmo.ipynb`
-does this step by step: it plots ln g, the flat histogram, configurations spread over energy,
-and the specific heat with the short-range order.
+The notebook [`example_alticrmo.ipynb`](example_alticrmo.ipynb) demonstrates how to use these results to plot the density of states, the flat histogram, configurations spread over energy, and the specific heat with the short-range order parameters.
